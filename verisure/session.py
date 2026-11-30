@@ -8,10 +8,19 @@ import os
 import pickle
 import time
 from typing import Any, Callable, Dict, Optional, Tuple
+from urllib.parse import urlparse
 
 import requests
 
 LOGGER = logging.getLogger(__package__)
+
+
+def _is_verisure_url(url: str) -> bool:
+    """True if url is an https url on verisure.com or one of its subdomains"""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    return parsed.scheme == "https" and (
+        host == "verisure.com" or host.endswith(".verisure.com"))
 
 
 class Error(Exception):
@@ -918,9 +927,23 @@ class Session(object):
     def download_image(self,
                        image_url: str,
                        file_name: str) -> None:
-        """Download image from url"""
+        """Download image from url
+
+        Image urls on verisure.com (e.g. m-api02.verisure.com) require the
+        session cookies. Other urls (e.g. pre-signed S3 urls) are fetched
+        without cookies so the session is never sent to third parties.
+        """
+        cookies = None
+        if self._cookies is not None and _is_verisure_url(image_url):
+            # Plain dict: cookies in the jar may be bound to the
+            # automation0x.verisure.com host and would not be sent otherwise
+            cookies = dict(self._cookies.items())
         try:
-            response = requests.get(image_url, stream=True, timeout=self._request_timeout)
+            response = requests.get(
+                image_url,
+                cookies=cookies,
+                stream=True,
+                timeout=self._request_timeout)
             response.raise_for_status()
         except requests.exceptions.RequestException as ex:
             raise RequestError("Failed to get image") from ex
