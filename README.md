@@ -12,6 +12,7 @@ devices.
 ## Version History
 
 ```txt
+2.10.2 Send session cookies when downloading images from verisure.com
 2.10.1 Raise error on bad error code when downloading image
 2.10.0 Add arm state dry run methods
 2.9.1 Fix bug affecting most CLI commands
