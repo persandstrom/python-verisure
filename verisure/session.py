@@ -223,8 +223,7 @@ class Session(object):
 
         self._mfa_login_pending = False
         self._cookies = response.cookies
-        with open(self._cookie_file_name, 'wb') as f:
-            pickle.dump(self._cookies, f)
+        self._save_cookie_file()
 
         installations = self.get_installations()
         if 'errors' not in installations:
@@ -285,8 +284,7 @@ class Session(object):
             },
             cookies=self._cookies)
         self._cookies.update(trust_response.cookies)
-        with open(self._cookie_file_name, 'wb') as cookie_file:
-            pickle.dump(self._cookies, cookie_file)
+        self._save_cookie_file()
         self._trust_token = trust_response.json()
 
         installations = self.get_installations()
@@ -294,6 +292,21 @@ class Session(object):
             return installations
 
         raise LoginError("Failed to log in")
+
+    def _save_cookie_file(self):
+        """Persist ``_cookies``, readable and writable only by the owner"""
+
+        def opener(path, flags):
+            return os.open(path, flags, 0o600)
+
+        with open(self._cookie_file_name, 'wb', opener=opener) as cookie_file:
+            try:
+                # The mode above only applies to new files
+                os.chmod(self._cookie_file_name, 0o600)
+            except OSError as ex:
+                # Not supported by all file systems, or not owner of the file
+                LOGGER.debug(f"Could not restrict cookie file permissions ({ex=})")
+            pickle.dump(self._cookies, cookie_file)
 
     def _load_cookie_file_into_memory(self):
         """Populate ``_cookies`` from the persisted pickle (used by cookie login paths)."""
@@ -322,8 +335,7 @@ class Session(object):
             cookies=cookie_jar)
 
         self._cookies.update(response.cookies)
-        with open(self._cookie_file_name, 'wb') as cookie_file:
-            pickle.dump(self._cookies, cookie_file)
+        self._save_cookie_file()
         LOGGER.debug(f"Saved cookies: {[cookie for cookie in self._cookies.keys()]}")
 
     def update_cookie(self, attempts=3, delay=1.0):
@@ -376,8 +388,7 @@ class Session(object):
             auth=(self._username, self._password),
             cookies=cookie_jar)
         self._cookies.update(response.cookies)
-        with open(self._cookie_file_name, 'wb') as f:
-            pickle.dump(self._cookies, f)
+        self._save_cookie_file()
 
         installations = self.get_installations()
         if 'errors' not in installations:
@@ -945,9 +956,10 @@ class Session(object):
                 stream=True,
                 timeout=self._request_timeout)
             response.raise_for_status()
+            # Read everything before writing, so that an interrupted download
+            # does not leave a partial file behind
+            image = b"".join(response.iter_content(chunk_size=8192))
         except requests.exceptions.RequestException as ex:
             raise RequestError("Failed to get image") from ex
         with open(file_name, 'wb') as image_file:
-            for chunk in response.iter_content(chunk_size=1024):
-                if chunk:
-                    image_file.write(chunk)
+            image_file.write(image)
