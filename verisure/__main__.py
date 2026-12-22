@@ -6,7 +6,7 @@ import re
 import click
 import logging
 import getpass
-from verisure import VariableTypes, Session, ResponseError, LoginError
+from verisure import VariableTypes, Session, Error, LoginError
 
 
 class DeviceLabel(click.ParamType):
@@ -81,6 +81,10 @@ class QueryOption(click.Option):
                 next_arg = state.rargs[0]
                 if next_arg[:1] in option_parser.prefixes:
                     break
+                if len(values) >= self.min_arity and not self._is_valid(
+                        next_arg, self.parameter_types[len(values)], ctx):
+                    # Not an optional value, leave it for e.g. USERNAME
+                    break
                 values.append(state.rargs.pop(0))
             state.opts[option_parser.dest] = tuple(values)
             state.order.append(self)
@@ -92,6 +96,14 @@ class QueryOption(click.Option):
                 continue
             option_parser.process = parser_process
             break
+
+    def _is_valid(self, value, parameter_type, ctx):
+        """True if value can be converted to parameter_type"""
+        try:
+            parameter_type.convert(value, self, ctx)
+        except click.BadParameter:
+            return False
+        return True
 
     def type_cast_value(self, ctx, value):
         if value is None:
@@ -255,12 +267,12 @@ def cli(username, password, installation, cookie, mfa, log_level, **kwargs):
     session = Session(username, password, cookie)
 
     try:
-        # try using the cookie first
-        installations = session.login_cookie()
-    except LoginError:
-        installations = None
+        try:
+            # try using the cookie first
+            installations = session.login_cookie()
+        except LoginError:
+            installations = None
 
-    try:
         if mfa and not installations:
             session.request_mfa()
             code = input("Enter verification code: ")
@@ -284,8 +296,8 @@ def cli(username, password, installation, cookie, mfa, log_level, **kwargs):
         result = session.request(*queries)
         click.echo(json.dumps(result, indent=4, separators=(',', ': ')))
 
-    except ResponseError as ex:
-        click.echo(ex,err=True)
+    except Error as ex:
+        raise click.ClickException(f"{type(ex).__name__}: {ex}") from ex
 
 
 if __name__ == "__main__":
