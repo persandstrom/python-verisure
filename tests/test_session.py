@@ -1,4 +1,4 @@
-"""Tests for Session image download and cookie file."""
+"""Tests for Session image download, cookie file and MFA."""
 
 import os
 import pickle
@@ -8,7 +8,13 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 
-from verisure.session import RequestError, Session
+from verisure.session import (
+    LoginError,
+    RateLimitError,
+    RequestError,
+    ResponseError,
+    Session,
+)
 
 
 def make_session(tmp_path):
@@ -122,3 +128,59 @@ def test_cookie_file_saved_when_chmod_fails(_mock_chmod, tmp_path):
 
     with open(tmp_path / 'cookie', 'rb') as cookie_file:
         assert pickle.load(cookie_file).get('vid') == 'vid-value'
+
+
+def request_mfa(tmp_path, results):
+    """Call request_mfa, results are outcomes of the requests by MFA type"""
+    session = make_session(tmp_path)
+    session._mfa_login_pending = True
+    requested = []
+
+    def post(url, **_kwargs):
+        mfa_type = url.rpartition('=')[2]
+        requested.append(mfa_type)
+        if isinstance(results[mfa_type], Exception):
+            raise results[mfa_type]
+        return MagicMock(status_code=200)
+
+    session._post = post
+    try:
+        session.request_mfa()
+    except LoginError as ex:
+        return requested, ex
+    return requested, None
+
+
+def test_request_mfa_only_uses_phone_when_accepted(tmp_path):
+    assert request_mfa(tmp_path, {'phone': 'ok'}) == (['phone'], None)
+
+
+@pytest.mark.parametrize('rejected', [
+    LoginError('no phone number', 400),
+    ResponseError(500, 'server error'),
+])
+def test_request_mfa_falls_back_to_email(rejected, tmp_path):
+    assert request_mfa(tmp_path, {'phone': rejected, 'email': 'ok'}) == (
+        ['phone', 'email'], None)
+
+
+def test_request_mfa_raises_when_both_are_rejected(tmp_path):
+    email_error = LoginError('no email', 400)
+
+    requested, error = request_mfa(
+        tmp_path, {'phone': LoginError('no phone', 400), 'email': email_error})
+
+    assert requested == ['phone', 'email']
+    assert error.__cause__ is email_error
+
+
+@pytest.mark.parametrize('failure', [
+    RateLimitError('too many requests'),
+    RequestError('no network'),
+])
+def test_request_mfa_does_not_try_email_when_it_can_not_help(
+        failure, tmp_path):
+    requested, error = request_mfa(tmp_path, {'phone': failure})
+
+    assert requested == ['phone']
+    assert error.__cause__ is failure

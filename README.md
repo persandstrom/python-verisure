@@ -12,6 +12,7 @@ devices.
 ## Version History
 
 ```txt
+2.10.4 Try email if MFA code can not be sent to phone, require Python 3.10 and requests 2.33.0, update package information
 2.10.3 Fix CLI options before username, CLI error output, partial image downloads and restrict cookie file to its owner
 2.10.2 Send session cookies when downloading images from verisure.com
 2.10.1 Raise error on bad error code when downloading image

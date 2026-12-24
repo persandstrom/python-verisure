@@ -248,6 +248,7 @@ class Session(object):
             self._mfa_login_pending = True
 
         self._mfa_login_pending = False
+        last_exception = None
         for mfa_type in ['phone', 'email']:
             try:
                 mfa_response = self._post(
@@ -256,10 +257,15 @@ class Session(object):
                     cookies=self._cookies)
                 if mfa_response.status_code == 200:
                     return
+            except (LoginError, ResponseError) as ex:
+                # Rejected, for example no phone number on the account
+                LOGGER.info(f"MFA code by {mfa_type} was rejected ({ex=})")
+                last_exception = ex
             except Exception as ex:
+                # Rate limited or no connection, another type will not help
                 raise LoginError("Failed to request MFA type") from ex
 
-        raise LoginError("Failed to log in")
+        raise LoginError("Failed to request MFA type") from last_exception
 
     def validate_mfa(self, code):
         """ Validate mfa request
