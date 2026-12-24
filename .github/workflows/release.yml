@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
           ref: ${{ inputs.ref || github.ref }}
@@ -45,7 +45,9 @@ jobs:
         if: steps.detect.outputs.should_release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.detect.outputs.version }}
+          NOTES: ${{ steps.detect.outputs.notes }}
         run: |
           python scripts/release_utils.py create-release \
-            --version "${{ steps.detect.outputs.version }}" \
-            --notes "${{ steps.detect.outputs.notes }}"
+            --version="$VERSION" \
+            --notes="$NOTES"

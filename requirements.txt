@@ -1,2 +1,2 @@
-requests>=2.25.1
-click>=8.0.0a1
+requests>=2.33.0
+click>=8.0

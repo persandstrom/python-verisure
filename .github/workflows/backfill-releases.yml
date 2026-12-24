@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -49,22 +49,27 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
+          SINCE: ${{ inputs.since }}
+          MIN_SCORE: ${{ inputs.min_score }}
+          VERSIONS: ${{ inputs.versions }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          CONFIRM: ${{ inputs.confirm }}
         run: |
           set -euo pipefail
           args=(
-            --since "${{ inputs.since }}"
-            --min-score "${{ inputs.min_score }}"
+            --since "$SINCE"
+            --min-score "$MIN_SCORE"
           )
-          if [ -n "${{ inputs.versions }}" ]; then
-            args+=(--versions "${{ inputs.versions }}")
+          if [ -n "$VERSIONS" ]; then
+            args+=(--versions "$VERSIONS")
           fi
-          if [ "${{ inputs.dry_run }}" = "false" ]; then
-            args+=(--apply --confirm "${{ inputs.confirm }}")
+          if [ "$DRY_RUN" = "false" ]; then
+            args+=(--apply --confirm "$CONFIRM")
           fi
           python scripts/backfill_release_tags.py "${args[@]}" | tee backfill-plan.txt
 
       - name: Upload backfill plan
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backfill-plan
           path: backfill-plan.txt
